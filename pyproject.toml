@@ -1,0 +1,43 @@
+[project]
+name = "mentalflow"
+version = "0.1.0"
+description = "Mental Flow : journal d'humeur personnel (phase 1 : import du tableur, calculs, graphiques)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "pyyaml>=6.0",
+    "sqlalchemy>=2.0",
+    "pandas>=2.2",
+    "openpyxl>=3.1",
+    "plotly>=5.22",
+    "typer>=0.12",
+    "tzdata>=2024.1; sys_platform == 'win32'",
+    "streamlit>=1.45",
+]
+
+[project.scripts]
+mentalflow = "mentalflow.main:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mentalflow"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]  # le formateur coupe le code ; les longues phrases en français restent sur une ligne

@@ -1,0 +1,28 @@
+# Numéros d'aide affichés partout dans Mental Flow. Un seul fichier, avec la source et la date de vérification.
+# Les vérifier à nouveau tous les 6 mois au plus : le rapport le signale sinon.
+# Sur téléphone, chaque numéro est un lien d'appel (tel:) ; « link » le remplace si besoin.
+last_verified: 2026-12-02
+source: "Santé.fr, pages urgences et prévention du suicide"
+footer: "Mental Flow ne remplace pas un suivi par un professionnel. Urgence : 15 ou 112. Idées suicidaires : 3114, 24 h/24, gratuit."
+helplines:
+  - name: SAMU
+    number: "15"
+    description: Urgence médicale
+    hours: 24 h/24
+  - name: Numéro d'urgence européen
+    number: "112"
+    description: Toute urgence, depuis n'importe quel pays de l'Union européenne
+    hours: 24 h/24
+  - name: Urgences pour les personnes sourdes ou malentendantes
+    number: "114"
+    link: "sms:114"            # lien sur téléphone : SMS plutôt qu'appel
+    description: Par SMS, fax ou visio
+    hours: 24 h/24
+  - name: Numéro national de prévention du suicide
+    number: "3114"
+    description: Idées suicidaires, pour soi ou pour un proche. Gratuit.
+    hours: 24 h/24
+  - name: SOS Amitié
+    number: "09 72 39 40 50"
+    description: Écoute anonyme quand on a besoin de parler
+    hours: 24 h/24

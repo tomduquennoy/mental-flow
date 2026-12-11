@@ -1,0 +1,13 @@
+# Réglages de Streamlit pour l'appli Mental Flow (lus depuis la racine du projet).
+[browser]
+gatherUsageStats = false  # aucune statistique d'usage envoyée à Streamlit
+
+[server]
+maxUploadSize = 20        # Mo : largement assez pour un tableur
+
+[client]
+toolbarMode = "viewer"    # pas de menu de développement (« Deploy ») dans l'appli
+
+[theme]
+base = "light"
+primaryColor = "#257de0"  # bleu du bonheur dans les graphiques

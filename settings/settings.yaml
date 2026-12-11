@@ -1,0 +1,44 @@
+# Paramètres fonctionnels de Mental Flow (les secrets vont dans .env).
+app:
+  user_name: moi              # nom local de l'utilisateur (phase 4 : comptes)
+  timezone: Europe/Paris
+  day_cutoff_hour: 4          # une note avant 4 h compte pour la veille
+
+storage:
+  echo_sql: false
+
+importer:
+  entries_sheet: Saisies
+  who5_sheet: WHO-5
+  lists_sheet: Listes
+
+analysis:
+  low_mood_threshold: 2              # note de bonheur <= 2 : message sobre
+  rolling_window_days: 7
+  min_days_for_baseline: 28          # jours notés avant de calibrer le seuil personnel
+  baseline_quantile: 0.10            # moyenne sur 7 jours sous ton 10e centile : message sobre
+  min_noted_days_in_window: 3
+  who5_low_threshold: 50             # repère OMS (Topp et coll. 2015)
+
+plots:
+  title: Mental Flow
+  offline: true                # true : le rapport embarque Plotly et marche sans internet
+  table_days: 30               # jours affichés dans le tableau du rapport
+
+exporter:
+  separator: ","
+  encoding: utf-8
+
+simulation:
+  seed: 42
+  days: 120
+  mean_mood: 6.0
+  phi: 0.5                     # inertie d'un jour à l'autre (AR(1))
+  daily_sd: 1.2
+  within_day_sd: 0.8
+  p_day_without_note: 0.15
+  p_swing: 0.08                # probabilité d'une saute d'humeur dans la journée
+
+prevention:
+  helplines_file: settings/helplines.yaml
+  max_age_months: 6            # au-delà, le rapport signale que les numéros sont à revérifier
