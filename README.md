@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Mental Flow
 
 Journal d'humeur personnel, en Python.
@@ -181,3 +182,6 @@ uv run ruff check src tests
 
 Tout reste sur ta machine : `data/` (base, rapports, exports) est exclu de git par `.gitignore`.
 Les exports CSV contiennent tes notes personnelles : partage-les en connaissance de cause.
+=======
+# mental-flow
+>>>>>>> 0ce3da607c6d6b8d92f31d52610752dcf5ca1432
