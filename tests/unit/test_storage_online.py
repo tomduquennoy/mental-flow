@@ -71,6 +71,34 @@ def test_unreadable_address_is_explained_without_the_password(url: str) -> None:
     assert "word" not in str(raised.value)
 
 
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        # exemple du README recopié sans le nom du serveur : le pilote dirait seulement « label empty »
+        ("postgresql://postgres.abcd:Zebre42Lune@aws-....pooler.supabase.com:5432/postgres", "« aws-....pooler"),
+        ("postgresql://postgres.abcd:Zebre42Lune@.pooler.supabase.com:5432/postgres", "n'est pas valide"),
+        (
+            "postgresql://postgres.abcd:[YOUR-PASSWORD]@aws-0-eu-west-3.pooler.supabase.com:5432/postgres",
+            "mot de passe",
+        ),
+        ("postgresql://postgres.REFERENCE-DU-PROJET:Zebre42Lune@SERVEUR.pooler.supabase.com:5432/postgres", "exemple"),
+    ],
+)
+def test_address_left_as_an_example_is_explained_before_connecting(url: str, expected: str) -> None:
+    repository = SqlAlchemyEntryRepository(StorageConfig(database_url=url))  # démarre quand même
+    with pytest.raises(StorageUnavailableError) as raised:
+        repository.ensure_schema()
+    message = str(raised.value)
+    assert expected in message and "Session pooler" in message and "Reboot app" in message
+    assert "Zebre42Lune" not in message
+
+
+def test_real_supabase_address_passes_the_checks() -> None:
+    url = "postgresql://postgres.abcdefghijklmnop:Zebre42Lune@aws-0-eu-west-3.pooler.supabase.com:5432/postgres"
+    assert is_remote(url) and "sslmode=require" in normalize_database_url(url)
+    assert is_remote("sqlite:///SERVEUR.db") is False  # un fichier peut s'appeler comme il veut
+
+
 def test_unreachable_database_raises_a_clear_error() -> None:
     repository = SqlAlchemyEntryRepository(StorageConfig(database_url="postgresql://postgres:secret@localhost:1/x"))
     with pytest.raises(StorageUnavailableError, match="ne répond pas") as raised:

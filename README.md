@@ -132,10 +132,10 @@ plus simple), puis « New project » :
 - mot de passe de la base : long (20 caractères ou plus), **lettres et chiffres seulement** (un caractère spécial
   devrait être encodé dans l'adresse). Range-le dans ton gestionnaire de mots de passe ;
 - quand le projet est prêt : bouton **Connect** en haut de la page du projet, partie **Session pooler** (port
-  5432). Copie l'adresse, de la forme
-  `postgresql://postgres.REFERENCE:[YOUR-PASSWORD]@aws-....pooler.supabase.com:5432/postgres`, et remplace
-  `[YOUR-PASSWORD]` par le mot de passe. Le « Session pooler » fonctionne en IPv4 ; la connexion directe passe par
-  IPv6, que tous les réseaux ne joignent pas.
+  5432). Copie l'adresse **complète**, sans rien retaper : Supabase y a déjà mis la référence du projet et le nom
+  du serveur (en `pooler.supabase.com`). Remplace seulement `[YOUR-PASSWORD]`, crochets compris, par le mot de
+  passe de la base. Le « Session pooler » fonctionne en IPv4 ; la connexion directe passe par IPv6, que tous les
+  réseaux ne joignent pas.
 
 Rien d'autre à régler dans Supabase : au premier lancement, l'appli crée ses tables et active sur chacune la
 sécurité par ligne (RLS). Sans règle d'accès, l'API web publique de Supabase n'y lit rien ; l'appli, elle, se
@@ -151,12 +151,13 @@ connecte directement à Postgres avec ton mot de passe.
   défaut). Dans **Secrets**, colle le contenu de `.streamlit/secrets.toml.example`, rempli :
 
   ```toml
-  MENTALFLOW_DATABASE_URL = "postgresql://postgres.REFERENCE:MOT-DE-PASSE@aws-....pooler.supabase.com:5432/postgres"
-  MENTALFLOW_APP_PASSWORD = "le mot de passe pour ouvrir ton journal"
+  MENTALFLOW_DATABASE_URL = "l'adresse complète copiée à l'étape 3, avec le mot de passe de la base"
+  MENTALFLOW_APP_PASSWORD = "un mot de passe que tu choisis pour ouvrir ton journal"
   ```
 
   Mets le mot de passe de l'appli dès maintenant : tant que l'appli n'est pas privée (étape 5), c'est lui qui
-  protège tes notes.
+  protège tes notes. Si l'adresse est mal recopiée, l'appli le dit sur son écran d'aide : corrige le secret, puis
+  « Reboot app » (à faire après toute modification des secrets).
 - **Save**. Le déploiement prend quelques minutes. Les versions des dépendances viennent de `uv.lock`, comme sur ton
   ordinateur.
 
@@ -200,7 +201,7 @@ notes. Tant que ces deux secrets manquent, la tâche s'arrête avec un simple av
 
 **8. Vérifier.** Sur ton téléphone, ouvre l'adresse de l'appli, connecte-toi, entre le mot de passe, écris une note
 d'essai (tu pourras la supprimer). Dans Réglages, partie « Heure et données », l'appli doit dire que tes notes sont
-enregistrées en ligne, dans ta base Postgres sur `aws-....pooler.supabase.com`. Pour l'ouvrir comme une appli,
+enregistrées en ligne, dans ta base Postgres sur un serveur `pooler.supabase.com`. Pour l'ouvrir comme une appli,
 ajoute la page à l'écran d'accueil du téléphone (Safari : bouton Partager ; Chrome : menu ⋮).
 
 ### Récupérer une sauvegarde
@@ -364,7 +365,7 @@ Les seuils des calculs sont tous dans les réglages, jamais cachés dans le code
 ## Tests
 
 ```bash
-uv run pytest           # 177 tests : contrat de colonnes, import, calculs, stockage, prévention, rapport, CLI,
+uv run pytest           # 184 tests : contrat de colonnes, import, calculs, stockage, prévention, rapport, CLI,
                         # écrans (Streamlit AppTest, sans navigateur), mise en ligne, sauvegardes
 uv run ruff check src tests && uv run ruff format --check src tests
 ```

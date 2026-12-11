@@ -39,6 +39,7 @@ from mentalflow.simulation.domain.models.simulation_config import SimulationConf
 from mentalflow.simulation.server_side.ar1_simulator import Ar1Simulator
 from mentalflow.storage.domain.interfaces.base_entry_repository import BaseEntryRepository
 from mentalflow.storage.domain.models.storage_config import StorageConfig
+from mentalflow.storage.domain.models.storage_errors import StorageUnavailableError
 from mentalflow.storage.server_side.cached_entry_repository import CachedEntryRepository
 from mentalflow.storage.server_side.sqlalchemy_engine import is_remote
 from mentalflow.storage.server_side.sqlalchemy_entry_repository import SqlAlchemyEntryRepository
@@ -126,7 +127,11 @@ def build_repository(storage_config: StorageConfig) -> BaseEntryRepository:
     repository: BaseEntryRepository = SqlAlchemyEntryRepository(storage_config)
     seconds = storage_config.cache_seconds
     if seconds is None:
-        seconds = REMOTE_CACHE_SECONDS if is_remote(storage_config.database_url) else 0.0
+        try:
+            remote = is_remote(storage_config.database_url)
+        except StorageUnavailableError:  # adresse illisible : l'appli l'expliquera au premier accès à la base
+            remote = False
+        seconds = REMOTE_CACHE_SECONDS if remote else 0.0
     if seconds > 0:
         repository = CachedEntryRepository(storage_config, repository, ttl_seconds=seconds)
     return repository

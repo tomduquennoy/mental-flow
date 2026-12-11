@@ -185,7 +185,8 @@ def storage_unavailable(error: Exception, info: PreventionInfo) -> None:
   [ton tableau de bord Supabase](https://supabase.com/dashboard), choisis le projet, clique sur **Resume project**,
   attends deux minutes, puis recharge cette page.
 - **Sinon**, c'est sans doute une coupure passagère : réessaie dans une minute.
-- **Tu as changé le mot de passe de la base ?** Mets à jour MENTALFLOW_DATABASE_URL dans les secrets de l'appli.
+- **Tu as changé le mot de passe de la base, ou l'adresse vient d'être collée ?** Vérifie MENTALFLOW_DATABASE_URL
+  dans les secrets de l'appli (le détail ci-dessous dit ce qui ne va pas), puis « Reboot app ».
 """
     )
     st.caption(f"Détail : {error}")

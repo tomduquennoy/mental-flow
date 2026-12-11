@@ -27,10 +27,10 @@ access.load_secrets()  # en ligne : adresse de la base et mot de passe viennent 
 service = session.journal()  # ne touche pas encore la base
 info = service.prevention_info()
 access.require_password(info)
-location = service.storage_location()  # sans requête
-if access.opened_from_afar() and not location.online:  # appli hébergée qui écrirait sur un disque temporaire
-    components.notes_not_kept_warning(location)
 try:
+    location = service.storage_location()  # sans requête, mais l'adresse peut être illisible
+    if access.opened_from_afar() and not location.online:  # appli hébergée qui écrirait sur un disque temporaire
+        components.notes_not_kept_warning(location)
     user = session.current_user()
     settings = service.settings(user)
 except StorageUnavailableError as error:
