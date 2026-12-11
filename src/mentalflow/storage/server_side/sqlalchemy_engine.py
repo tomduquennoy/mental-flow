@@ -14,6 +14,12 @@ from mentalflow.storage.domain.models.storage_errors import StorageUnavailableEr
 
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 _POSTGRES_PREFIXES = ("postgres://", "postgresql://")  # adresses telles que les donnent Supabase ou Neon
+_PASSWORD_EXAMPLES = frozenset({"[YOUR-PASSWORD]", "YOUR-PASSWORD", "MOT-DE-PASSE"})  # Supabase, README
+_OTHER_EXAMPLES = ("REFERENCE", "SERVEUR")  # textes d'exemple du README et de .streamlit/secrets.toml.example
+_COPY_FROM_SUPABASE = (
+    "Copie l'adresse complète depuis Supabase (bouton Connect, partie Session pooler), remplace seulement "
+    "[YOUR-PASSWORD] (crochets compris) par le mot de passe de la base, puis redémarre l'appli (« Reboot app »)."
+)
 
 
 def _parse(url: str) -> URL:
@@ -26,12 +32,41 @@ def _parse(url: str) -> URL:
         parsed = make_url(url)
         if parsed.host and "@" in parsed.host:  # mot de passe avec @ non encodé : l'adresse est mal découpée
             raise ArgumentError("@ dans le nom du serveur")
-        return parsed
     except ArgumentError:
         raise StorageUnavailableError(
             "L'adresse de la base (MENTALFLOW_DATABASE_URL) n'est pas lisible. Elle doit ressembler à "
             "postgresql://utilisateur:mot-de-passe@serveur:5432/postgres ; un mot de passe qui contient @, :, / ou # "
-            "doit être encodé (%40, %3A, %2F, %23)."
+            "doit être encodé (%40, %3A, %2F, %23). " + _COPY_FROM_SUPABASE
+        ) from None
+    _check_copied_address(parsed)
+    return parsed
+
+
+def _check_copied_address(parsed: URL) -> None:
+    """Exemple laissé tel quel ou nom de serveur abîmé : le dire avant toute connexion, sans montrer le mot de passe.
+
+    Le nom du serveur est vérifié comme le fera la connexion (encodage « idna ») : sinon l'erreur sortirait du pilote
+    sous une forme illisible (« label empty ») au lieu de l'écran d'aide de l'appli.
+    """
+    if parsed.get_backend_name() == "sqlite":
+        return
+    if parsed.password in _PASSWORD_EXAMPLES:
+        raise StorageUnavailableError(
+            "L'adresse de la base (MENTALFLOW_DATABASE_URL) contient encore l'exemple à la place du mot de passe. "
+            + _COPY_FROM_SUPABASE
+        )
+    if any(example in f"{parsed.username or ''} {parsed.host or ''}" for example in _OTHER_EXAMPLES):
+        raise StorageUnavailableError(
+            "L'adresse de la base (MENTALFLOW_DATABASE_URL) contient encore un texte d'exemple (REFERENCE ou "
+            "SERVEUR). " + _COPY_FROM_SUPABASE
+        )
+    host = parsed.host or ""
+    try:
+        host.encode("idna")
+    except UnicodeError:
+        raise StorageUnavailableError(
+            f"Le nom du serveur de la base (MENTALFLOW_DATABASE_URL), « {host} », n'est pas valide. "
+            + _COPY_FROM_SUPABASE
         ) from None
 
 

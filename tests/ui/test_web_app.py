@@ -432,6 +432,22 @@ def test_unreachable_database_shows_what_to_do_and_the_helplines(monkeypatch) ->
     reset_app_context()
 
 
+def test_address_with_a_broken_server_name_shows_what_to_do(monkeypatch) -> None:
+    """Exemple d'adresse recopié tel quel : écran d'aide (avec les numéros), pas de trace technique."""
+    bad = "postgresql://postgres.abcd:Zebre42Lune@aws-....pooler.supabase.com:5432/postgres"
+    monkeypatch.setenv("MENTALFLOW_DATABASE_URL", bad)
+    monkeypatch.delenv(session.SETTINGS_ENV, raising=False)
+    reset_app_context()
+    session._context.clear()
+    at = AppTest.from_file(str(APP), default_timeout=60).run()
+    assert not at.exception, at.exception
+    text = _all_text(at)
+    assert "n'est pas valide" in text and "Session pooler" in text
+    assert "3114" in text and "Zebre42Lune" not in text
+    session._context.clear()
+    reset_app_context()
+
+
 def test_settings_say_where_the_notes_are(onboarded, open_app) -> None:
     at = open_app("views/reglages.py")
     assert "sur cet ordinateur" in _all_text(at)

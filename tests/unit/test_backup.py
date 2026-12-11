@@ -185,3 +185,19 @@ def test_online_shortcut_reads_the_local_secrets_file(filled: AppContext, tmp_pa
     result = CliRunner().invoke(app, ["copier-base", "--vers", "en-ligne"])
     assert result.exit_code == 0, result.output
     assert online.exists()
+
+
+def test_command_line_shows_the_message_not_a_trace(monkeypatch, capsys) -> None:
+    from mentalflow import main as entry_point
+    from mentalflow.initializer import reset_app_context
+
+    bad = "postgresql://postgres.abcd:Zebre42Lune@aws-....pooler.supabase.com:5432/postgres"
+    monkeypatch.setenv("MENTALFLOW_DATABASE_URL", bad)
+    monkeypatch.setattr("sys.argv", ["mentalflow", "init"])
+    reset_app_context()
+    with pytest.raises(SystemExit) as stopped:
+        entry_point.main()
+    reset_app_context()
+    assert stopped.value.code == 1
+    err = capsys.readouterr().err
+    assert "n'est pas valide" in err and "3114" in err and "Traceback" not in err and "Zebre42Lune" not in err
