@@ -23,6 +23,7 @@ from mentalflow.journal.domain.models.journal_model import (
     NoteDraft,
     NoteResult,
     ReportSummary,
+    StorageLocation,
     Who5Result,
     Who5Status,
 )
@@ -196,6 +197,10 @@ class BaseJournalService(ABC):
 
     @abstractmethod
     def onboarding_text(self) -> str: ...
+
+    def storage_location(self) -> StorageLocation:
+        """Où sont enregistrées les notes (fichier sur l'ordinateur ou base en ligne)."""
+        return StorageLocation(description=self._repository.describe(), online=self._repository.is_remote())
 
     @abstractmethod
     def helplines_stale(self) -> bool:

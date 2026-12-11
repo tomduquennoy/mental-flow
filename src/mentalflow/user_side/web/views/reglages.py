@@ -123,10 +123,20 @@ st.markdown(
     "pour la veille."
 )
 st.caption("Ces deux réglages se changent dans settings/settings.yaml (timezone, day_cutoff_hour).")
-database_url = session.app_context().storage_config.database_url
-if database_url.startswith("sqlite:///"):
+location = service.storage_location()
+if location.online:
     st.markdown(
-        f"Tes notes sont enregistrées sur cet ordinateur, dans **{Path(database_url.removeprefix('sqlite:///')).name}**"
+        f"Tes notes sont enregistrées **en ligne**, dans ta {location.description}. L'adresse et le mot de passe de "
+        "la base restent dans les secrets de l'appli, jamais dans le code. Personne d'autre ne lit tes notes, aucune "
+        "alerte n'est envoyée, et l'appli n'analyse jamais le texte de tes notes."
+    )
+    st.caption(
+        "Sauvegardes : une copie chiffrée chaque nuit sur GitHub si tu l'as configurée, et une copie sur ton "
+        "ordinateur quand tu veux avec « mentalflow sauvegarder --depuis en-ligne » (voir le README)."
+    )
+else:
+    st.markdown(
+        f"Tes notes sont enregistrées sur cet ordinateur, dans **{Path(location.description.split()[-1]).name}**"
         " (dossier data du projet). Personne d'autre ne les lit, aucune alerte n'est envoyée, et l'appli n'analyse "
         "jamais le texte de tes notes."
     )

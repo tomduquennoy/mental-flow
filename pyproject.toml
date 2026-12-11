@@ -1,7 +1,7 @@
 [project]
 name = "mentalflow"
 version = "0.1.0"
-description = "Mental Flow : journal d'humeur personnel (phase 1 : import du tableur, calculs, graphiques)"
+description = "Mental Flow : journal d'humeur personnel (tableur, appli Streamlit, version en ligne)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -15,6 +15,9 @@ dependencies = [
     "typer>=0.12",
     "tzdata>=2024.1; sys_platform == 'win32'",
     "streamlit>=1.45",
+    "psycopg[binary]>=3.2",
+    "cryptography>=44",
+    "python-dotenv>=1.0",
 ]
 
 [project.scripts]

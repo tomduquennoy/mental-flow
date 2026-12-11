@@ -54,6 +54,13 @@ class ReportSummary(BaseModel):
     helplines_stale: bool = False
 
 
+class StorageLocation(BaseModel):
+    """Où sont les notes : affiché dans Réglages, sans jamais de mot de passe."""
+
+    description: str
+    online: bool
+
+
 class ExportSummary(BaseModel):
     files: list[Path]
     n_notes: int

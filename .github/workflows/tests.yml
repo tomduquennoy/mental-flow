@@ -1,0 +1,56 @@
+# Tests automatiques à chaque envoi sur GitHub : style, puis toute la suite sur SQLite et sur une vraie base Postgres.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite:
+    name: Style et tests (SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Installer
+        run: uv sync --locked --python 3.13
+      - name: Style (ruff)
+        run: |
+          uv run --no-sync ruff check src tests
+          uv run --no-sync ruff format --check src tests
+      - name: Tests
+        run: uv run --no-sync pytest -q
+
+  postgres:
+    name: Tests sur une vraie base Postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mentalflow_test
+          TZ: Europe/Paris  # fuseau de session différent d'UTC : vérifie que les heures restent justes
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      MENTALFLOW_TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/mentalflow_test
+      MENTALFLOW_CACHE_SECONDS: "300"  # comme en ligne : lectures gardées en mémoire
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Installer
+        run: uv sync --locked --python 3.13
+      - name: Tests
+        run: uv run --no-sync pytest -q

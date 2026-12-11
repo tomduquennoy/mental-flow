@@ -10,6 +10,7 @@ import math
 import os
 import subprocess
 import sys
+import tomllib
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated
@@ -18,15 +19,20 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from mentalflow.backup.domain.models.backup_model import BackupError, CopySummary
 from mentalflow.importers.domain.interfaces.base_importer import ImportFormatError
 from mentalflow.initializer import AppContext, get_app_context
 from mentalflow.shared.config.config import PROJECT_ROOT
 from mentalflow.shared.domain.models.mood_model import ContextMessage, MessageLevel
+from mentalflow.storage.domain.models.storage_errors import StorageUnavailableError
 
 DATE_FORMATS = ["%Y-%m-%d", "%d/%m/%Y"]
 MAX_WARNINGS = 15
 DATA_DIR = PROJECT_ROOT / "data"
 WEEKDAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."]
+ONLINE = "en-ligne"  # raccourci : l'adresse MENTALFLOW_DATABASE_URL de .streamlit/secrets.toml (non versionné)
+SECRETS_FILE = PROJECT_ROOT / ".streamlit" / "secrets.toml"
+PASSPHRASE_ENV = "MENTALFLOW_BACKUP_PASSPHRASE"
 
 app = typer.Typer(
     name="mentalflow",
@@ -295,6 +301,149 @@ def web_command(
     _say(f"Mental Flow démarre : http://localhost:{port} (Ctrl+C pour arrêter).", "green")
     _footer(app_ctx)
     raise typer.Exit(code=subprocess.call(command, cwd=PROJECT_ROOT, env=env))
+
+
+# ---------- base en ligne : copies et sauvegardes ----------
+
+DatabaseOption = Annotated[
+    str | None,
+    typer.Option(
+        help=(
+            f"Une base : « {ONLINE} » (l'adresse de .streamlit/secrets.toml), un fichier .db, "
+            "ou une adresse postgresql://... Par défaut : la base de l'appli (.env)."
+        ),
+        show_default=False,
+    ),
+]
+
+
+RestoreTargetOption = Annotated[
+    str | None,
+    typer.Option(
+        "--vers",
+        help=(
+            f"Où remettre les notes : « {ONLINE} », un fichier .db ou une adresse postgresql://... "
+            "Sans --vers, la sauvegarde déchiffrée est écrite à côté d'elle (fichier .db)."
+        ),
+        show_default=False,
+    ),
+]
+
+
+def _database(value: str | None) -> str | None:
+    """None = la base de l'appli ; « en-ligne » = l'adresse gardée dans .streamlit/secrets.toml ; un fichier .db."""
+    if value is None:
+        return None
+    value = value.strip()
+    if value.lower() == ONLINE:
+        if not SECRETS_FILE.is_file():
+            raise BackupError(
+                f"« {ONLINE} » lit l'adresse de la base dans {SECRETS_FILE.relative_to(PROJECT_ROOT)}, introuvable. "
+                "Copie .streamlit/secrets.toml.example sous ce nom et colle l'adresse de Supabase."
+            )
+        url = tomllib.loads(SECRETS_FILE.read_text(encoding="utf-8")).get("MENTALFLOW_DATABASE_URL", "")
+        if not url:
+            raise BackupError(f"MENTALFLOW_DATABASE_URL manque dans {SECRETS_FILE.relative_to(PROJECT_ROOT)}.")
+        return str(url)
+    if "://" not in value:  # un chemin de fichier SQLite
+        return f"sqlite:///{Path(value).expanduser().resolve()}"
+    return value
+
+
+def _passphrase(confirm: bool) -> str:
+    """Phrase de passe : variable MENTALFLOW_BACKUP_PASSPHRASE (tâche GitHub), sinon demandée sans l'afficher."""
+    given = os.environ.get(PASSPHRASE_ENV, "")
+    if given:
+        return given
+    return typer.prompt("Phrase de passe de la sauvegarde", hide_input=True, confirmation_prompt=confirm)
+
+
+def _copied(summary: CopySummary, verb: str) -> None:
+    total = sum(summary.rows.values())
+    _say(
+        f"{verb} : {summary.users} compte(s), {summary.notes} note(s), {total} ligne(s) en tout.",
+        "green",
+    )
+    _say(f"  de   {summary.source}", "dim")
+    _say(f"  vers {summary.target}", "dim")
+
+
+def _fail(error: Exception) -> typer.Exit:
+    _say(str(error), "red")
+    return typer.Exit(code=1)
+
+
+@app.command("copier-base")
+def copy_command(
+    ctx: typer.Context,
+    vers: DatabaseOption = None,
+    depuis: DatabaseOption = None,
+    remplacer: Annotated[bool, typer.Option("--remplacer", help="Vider la base cible avant la copie.")] = False,
+) -> None:
+    """Copie toute une base dans une autre (par exemple tes notes locales vers la base en ligne)."""
+    app_ctx = _context(ctx)
+    if vers is None and depuis is None:
+        raise _fail(BackupError(f"Indique au moins --vers (par exemple --vers {ONLINE}) ou --depuis."))
+    try:
+        summary = app_ctx.backup.copy(_database(depuis), _database(vers), replace=remplacer)
+    except (BackupError, StorageUnavailableError) as error:
+        raise _fail(error) from None
+    _copied(summary, "Copie faite")
+    if app_ctx.repository.is_remote() or (vers and vers.lower() == ONLINE):
+        _say("L'appli en ligne verra ces notes dans 5 minutes au plus (ou tout de suite après « Reboot app »).")
+    _footer(app_ctx)
+
+
+@app.command("sauvegarder")
+def backup_command(
+    ctx: typer.Context,
+    depuis: DatabaseOption = None,
+    dossier: Annotated[
+        Path | None, typer.Option("--dossier", file_okay=False, help="Dossier des sauvegardes (data/sauvegardes).")
+    ] = None,
+    chiffrer: Annotated[
+        bool, typer.Option("--chiffrer", help=f"Chiffrer avec une phrase de passe ({PASSPHRASE_ENV} ou demandée).")
+    ] = False,
+    discret: Annotated[
+        bool, typer.Option("--discret", help="N'affiche pas le nombre de notes (journal public d'une tâche GitHub).")
+    ] = False,
+) -> None:
+    """Sauvegarde datée de la base : un fichier SQLite, chiffré si tu le demandes."""
+    app_ctx = _context(ctx)
+    try:
+        passphrase = _passphrase(confirm=True) if chiffrer else None
+        result = app_ctx.backup.backup(_database(depuis), dossier, passphrase)
+    except (BackupError, StorageUnavailableError) as error:
+        raise _fail(error) from None
+    if discret:
+        _say("Sauvegarde faite.", "green")
+    else:
+        _copied(result.copy_summary, "Sauvegarde faite")
+    _say(f"Fichier : {result.path} ({result.size_bytes / 1024:.0f} Ko{', chiffré' if result.encrypted else ''}).")
+    if result.encrypted:
+        _say("Sans la phrase de passe, ce fichier est illisible : garde-la dans un gestionnaire de mots de passe.")
+    _footer(app_ctx)
+
+
+@app.command("restaurer")
+def restore_command(
+    ctx: typer.Context,
+    fichier: Annotated[Path, typer.Argument(exists=True, dir_okay=False, help="La sauvegarde (.db ou .db.chiffre).")],
+    vers: RestoreTargetOption = None,
+    remplacer: Annotated[
+        bool, typer.Option("--remplacer", help="Écraser la cible si elle contient des notes.")
+    ] = False,
+) -> None:
+    """Déchiffre une sauvegarde (fichier .db à côté), ou la remet dans une base avec --vers."""
+    app_ctx = _context(ctx)
+    try:
+        encrypted = fichier.read_bytes()[:32].startswith(b"MENTALFLOW-SAUVEGARDE")
+        passphrase = _passphrase(confirm=False) if encrypted else None
+        summary = app_ctx.backup.restore(fichier, passphrase, _database(vers), replace=remplacer)
+    except (BackupError, StorageUnavailableError) as error:
+        raise _fail(error) from None
+    _copied(summary, "Restauration faite")
+    _footer(app_ctx)
 
 
 @app.command("aide")

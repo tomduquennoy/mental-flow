@@ -26,6 +26,14 @@ class BaseEntryRepository(ABC):
         """Libère les connexions. Par défaut, rien à faire."""
         return None
 
+    def describe(self) -> str:
+        """Où sont les notes, en une ligne, sans mot de passe."""
+        return "stockage"
+
+    def is_remote(self) -> bool:
+        """Vrai pour une base en ligne (chaque requête passe par le réseau)."""
+        return False
+
     @abstractmethod
     def ensure_schema(self) -> None:
         """Crée les tables manquantes (les tables existantes ne sont jamais modifiées)."""
