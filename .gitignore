@@ -11,3 +11,9 @@ data/export/
 *.egg-info/
 dist/
 .streamlit/secrets.toml
+
+# sauvegardes et bases restaurées, où qu'elles soient : jamais dans git
+data/sauvegardes/
+sauvegardes/
+*.db
+*.chiffre

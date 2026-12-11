@@ -1,7 +1,6 @@
 """Stockage SQLAlchemy : aller-retour fidèle, remplacement par source, isolation entre comptes."""
 
 from datetime import UTC, date, datetime
-from pathlib import Path
 
 import pytest
 
@@ -22,8 +21,8 @@ D1, D2, D3 = date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 3)
 
 
 @pytest.fixture
-def repository(tmp_path: Path):
-    repo = SqlAlchemyEntryRepository(StorageConfig(database_url=f"sqlite:///{tmp_path / 'repo.db'}"))
+def repository(database_url: str):
+    repo = SqlAlchemyEntryRepository(StorageConfig(database_url=database_url))
     repo.ensure_schema()
     repo.upsert_criteria(None, list(DEFAULT_CRITERIA))
     repo.upsert_emotion_words(None, dict(DEFAULT_EMOTION_WORDS))

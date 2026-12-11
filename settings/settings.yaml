@@ -6,6 +6,9 @@ app:
 
 storage:
   echo_sql: false
+  # Lectures gardées en mémoire (secondes). Vide = automatique : 300 pour une base en ligne, rien pour un fichier.
+  # Une modification faite depuis ton ordinateur vers la base en ligne est vue par l'appli au plus tard après ce délai.
+  cache_seconds:
 
 importer:
   entries_sheet: Saisies
@@ -24,6 +27,11 @@ plots:
   title: Mental Flow
   offline: true                # true : le rapport embarque Plotly et marche sans internet
   table_days: 30               # jours affichés dans le tableau du rapport
+
+backup:
+  folder: data/sauvegardes  # sauvegardes faites sur ton ordinateur (mentalflow sauvegarder)
+  file_prefix: mentalflow
+  scrypt_log2_n: 15  # coût du calcul de la clé de chiffrement (2^15 : environ 32 Mo de mémoire, 0,1 s)
 
 exporter:
   separator: ","

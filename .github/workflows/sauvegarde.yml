@@ -1,0 +1,56 @@
+# Chaque nuit : une sauvegarde chiffrée de la base en ligne, gardée 14 jours (90 jours celle du 1er du mois).
+# Elle garde aussi la base Supabase éveillée (un projet gratuit sans activité pendant 7 jours est mis en pause).
+# Secrets à créer dans GitHub (Settings > Secrets and variables > Actions) : MENTALFLOW_DATABASE_URL et
+# MENTALFLOW_BACKUP_PASSPHRASE. Le journal de la tâche n'affiche ni adresse complète, ni nombre de notes.
+name: Sauvegarde chiffrée
+
+on:
+  schedule:
+    - cron: "17 3 * * *"  # 3 h 17 UTC : 4 h 17 à Paris en hiver, 5 h 17 en été
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sauvegarde
+  cancel-in-progress: false
+
+jobs:
+  sauvegarde:
+    name: Sauvegarde chiffrée de la base
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MENTALFLOW_DATABASE_URL: ${{ secrets.MENTALFLOW_DATABASE_URL }}
+      MENTALFLOW_BACKUP_PASSPHRASE: ${{ secrets.MENTALFLOW_BACKUP_PASSPHRASE }}
+    steps:
+      - name: Vérifier la configuration
+        id: config
+        run: |
+          if [ -z "$MENTALFLOW_DATABASE_URL" ] || [ -z "$MENTALFLOW_BACKUP_PASSPHRASE" ]; then
+            echo "::warning::Sauvegarde non configurée : ajoute les secrets MENTALFLOW_DATABASE_URL et MENTALFLOW_BACKUP_PASSPHRASE (README, « Mettre en ligne »)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+            if [ "$(date -u +%d)" = "01" ]; then echo "keep=90" >> "$GITHUB_OUTPUT"; else echo "keep=14" >> "$GITHUB_OUTPUT"; fi
+          fi
+      - if: steps.config.outputs.ready == 'true'
+        uses: actions/checkout@v7
+      - if: steps.config.outputs.ready == 'true'
+        uses: astral-sh/setup-uv@v7
+      - if: steps.config.outputs.ready == 'true'
+        name: Installer
+        run: uv sync --locked --no-dev --python 3.13
+      - if: steps.config.outputs.ready == 'true'
+        name: Sauvegarder (chiffré)
+        run: uv run --no-sync mentalflow sauvegarder --chiffrer --dossier sauvegardes --discret
+      - if: steps.config.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sauvegarde-${{ steps.config.outputs.day }}
+          path: sauvegardes/*.chiffre
+          retention-days: ${{ steps.config.outputs.keep }}
+          if-no-files-found: error
+          compression-level: 0  # déjà compressé et chiffré

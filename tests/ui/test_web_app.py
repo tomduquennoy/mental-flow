@@ -5,6 +5,7 @@ Le service du journal est le même objet que celui de l'appli : les vérificatio
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Iterator
 from datetime import time, timedelta
 from pathlib import Path
@@ -39,10 +40,19 @@ PAGES = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def no_local_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Les tests ignorent le .env et le mot de passe de l'ordinateur qui les lance."""
+    from mentalflow.user_side.web import access
+
+    monkeypatch.setattr(access, "ENV_FILE", Path("/nonexistent/.env"))
+    monkeypatch.setenv(access.PASSWORD_ENV, "")
+
+
 @pytest.fixture
-def journal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[BaseJournalService]:
+def journal(database_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[BaseJournalService]:
     """Base jetable, partagée par le test et l'appli (même contexte)."""
-    monkeypatch.setenv("MENTALFLOW_DATABASE_URL", f"sqlite:///{tmp_path / 'ui.db'}")
+    monkeypatch.setenv("MENTALFLOW_DATABASE_URL", database_url)
     monkeypatch.delenv(session.SETTINGS_ENV, raising=False)
     reset_app_context()
     session._context.clear()
@@ -355,3 +365,87 @@ def test_help_page_lists_callable_numbers(onboarded, open_app) -> None:
     for href in ('href="tel:15"', 'href="tel:112"', 'href="sms:114"', 'href="tel:3114"', 'href="tel:0972394050"'):
         assert href in text
     assert "ne remplace pas un suivi" in text
+
+
+# ---------- phase 3 : appli en ligne ----------
+def _all_text(at: AppTest) -> str:
+    parts = [m.value for m in at.markdown] + [c.value for c in at.caption] + [w.value for w in at.warning]
+    return "\n".join(str(p) for p in parts)
+
+
+def test_password_from_the_secrets_locks_the_app_but_not_the_helplines(onboarded, monkeypatch) -> None:
+    from mentalflow.user_side.web import access
+
+    at = AppTest.from_file(str(APP), default_timeout=60)
+    at.secrets[access.PASSWORD_ENV] = "une phrase assez longue"
+    at.run()
+    assert not at.exception, at.exception
+    assert at.title[0].value == "Mental Flow" and not at.tabs  # rien du journal avant le mot de passe
+    assert "3114" in _all_text(at)  # les numéros d'aide ne sont jamais derrière le verrou
+
+    at.text_input[0].input("mauvais")
+    at.button[0].click().run()
+    assert "Mot de passe incorrect" in at.error[0].value
+    at.text_input[0].input("une phrase assez longue")
+    at.button[0].click().run()
+    assert not at.exception, at.exception
+    assert at.title[0].value == "Nouvelle note"
+    at.switch_page("views/mes_notes.py").run()
+    assert at.title[0].value == "Mes notes"  # déverrouillé pour toute la session
+
+
+def test_without_a_password_the_app_opens_directly(onboarded, open_app) -> None:
+    assert open_app().title[0].value == "Nouvelle note"
+
+
+def test_local_env_file_wins_over_the_secrets(monkeypatch, tmp_path) -> None:
+    from mentalflow.user_side.web import access
+
+    local_db = tmp_path / "local.db"
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"MENTALFLOW_DATABASE_URL=sqlite:///{local_db}\n", encoding="utf-8")
+    monkeypatch.setattr(access, "ENV_FILE", env_file)
+    monkeypatch.setenv(access.DATABASE_ENV, "")
+    online = {access.DATABASE_ENV: "postgresql://u:p@ne-pas-utiliser.example.org/postgres", access.PASSWORD_ENV: "x"}
+    monkeypatch.setattr(access.st, "secrets", online)  # comme les secrets de l'appli en ligne
+    access.load_secrets()
+    assert os.environ[access.DATABASE_ENV] == f"sqlite:///{local_db}"  # le .env de l'ordinateur garde la main
+    assert os.environ[access.PASSWORD_ENV] == "x"  # absent du .env : le secret s'applique
+
+    env_file.write_text("MENTALFLOW_APP_PASSWORD=\n", encoding="utf-8")  # vide exprès : pas de mot de passe ici
+    monkeypatch.setenv(access.PASSWORD_ENV, "")
+    access.load_secrets()
+    assert os.environ[access.PASSWORD_ENV] == ""
+
+
+def test_unreachable_database_shows_what_to_do_and_the_helplines(monkeypatch) -> None:
+    monkeypatch.setenv("MENTALFLOW_DATABASE_URL", "postgresql://postgres:Zebre42Lune@localhost:1/postgres")
+    monkeypatch.delenv(session.SETTINGS_ENV, raising=False)
+    reset_app_context()
+    session._context.clear()
+    at = AppTest.from_file(str(APP), default_timeout=60).run()
+    assert not at.exception, at.exception
+    text = _all_text(at)
+    assert "n'arrive pas à joindre ta base" in text and "Resume project" in text
+    assert "3114" in text and "Zebre42Lune" not in text
+    session._context.clear()
+    reset_app_context()
+
+
+def test_settings_say_where_the_notes_are(onboarded, open_app) -> None:
+    at = open_app("views/reglages.py")
+    assert "sur cet ordinateur" in _all_text(at)
+
+
+def test_hosted_app_without_an_online_database_warns_that_notes_would_be_lost(onboarded, monkeypatch) -> None:
+    from mentalflow.user_side.web import access
+
+    at = AppTest.from_file(str(APP), default_timeout=60).run()
+    assert not at.exception, at.exception
+    assert "ne seraient pas gardées" not in _all_text(at)  # sur l'ordinateur : rien à signaler
+
+    monkeypatch.setattr(access, "opened_from_afar", lambda: True)  # même appli, ouverte depuis une adresse en ligne
+    at.run()
+    assert not at.exception, at.exception
+    assert "ne seraient pas gardées" in _all_text(at) and "MENTALFLOW_DATABASE_URL" in _all_text(at)
+    assert at.title[0].value == "Nouvelle note"  # avertie, mais pas bloquée

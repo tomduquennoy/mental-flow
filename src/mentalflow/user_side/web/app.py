@@ -1,4 +1,4 @@
-"""Appli Mental Flow (phase 2), en Streamlit. Lancement : `uv run mentalflow appli`.
+"""Appli Mental Flow, en Streamlit. Sur l'ordinateur : `uv run mentalflow appli`. En ligne : Streamlit Community Cloud.
 
 Ce fichier ne fait que la navigation et le cadre commun à toutes les pages : bouton « Besoin d'aide ? » toujours
 visible, bandeau du mode démo, rappel de prévention en bas de page. Les pages sont dans views/ et passent toutes
@@ -7,16 +7,35 @@ par le service du journal (session.journal()).
 
 from __future__ import annotations
 
-import streamlit as st
+import sys
+from pathlib import Path
 
-from mentalflow.shared.domain.models.mood_model import TrackingModule
-from mentalflow.user_side.web import components, session
+_SRC = str(Path(__file__).resolve().parents[3])
+if _SRC not in sys.path:  # en ligne, le paquet est lu dans src/ même s'il n'a pas été installé
+    sys.path.insert(0, _SRC)
+
+import streamlit as st  # noqa: E402
+
+from mentalflow.shared.domain.models.mood_model import TrackingModule  # noqa: E402
+from mentalflow.storage.domain.models.storage_errors import StorageUnavailableError  # noqa: E402
+from mentalflow.user_side.web import access, components, session  # noqa: E402
 
 st.set_page_config(page_title="Mental Flow", page_icon=":material/water_drop:", layout="centered")
+components.styles()
 
-service = session.journal()
-user = session.current_user()
-settings = service.settings(user)
+access.load_secrets()  # en ligne : adresse de la base et mot de passe viennent des secrets de l'appli
+service = session.journal()  # ne touche pas encore la base
+info = service.prevention_info()
+access.require_password(info)
+location = service.storage_location()  # sans requête
+if access.opened_from_afar() and not location.online:  # appli hébergée qui écrirait sur un disque temporaire
+    components.notes_not_kept_warning(location)
+try:
+    user = session.current_user()
+    settings = service.settings(user)
+except StorageUnavailableError as error:
+    components.storage_unavailable(error, info)
+    st.stop()
 
 help_page = st.Page("views/aide.py", title="Besoin d'aide ?", icon=":material/support:")
 if settings.onboarded_at is None:  # premier lancement : présentation et choix du niveau de suivi
@@ -40,9 +59,12 @@ else:
     ]
 
 page = st.navigation(pages, position="top")
-components.styles()
 if page.title != help_page.title:  # sur la page d'aide, les numéros passent avant tout le reste
     components.help_button()
     components.demo_banner()
-page.run()
+try:
+    page.run()
+except StorageUnavailableError as error:  # coupure en cours de route
+    components.storage_unavailable(error, info)
+    st.stop()
 components.footer(service)

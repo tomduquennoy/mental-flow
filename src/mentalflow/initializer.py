@@ -1,7 +1,8 @@
 """Point de composition : construit les configurations et les services une seule fois (singleton).
 
 C'est le seul fichier qui connaît les implémentations (server_side). Tout le reste dépend des interfaces
-(domain/interfaces) : passer de SQLite à Supabase en phase 3 ne changera que la ligne du stockage ici.
+(domain/interfaces). Phase 3 : la même implémentation SQLAlchemy sert SQLite et Postgres ; pour une base en ligne,
+les lectures sont gardées en mémoire (CachedEntryRepository), car chaque requête traverse le réseau.
 """
 
 from __future__ import annotations
@@ -12,6 +13,9 @@ from pathlib import Path
 from mentalflow.analysis.domain.interfaces.base_analyzer import BaseAnalyzer
 from mentalflow.analysis.domain.models.analysis_config import AnalysisConfig
 from mentalflow.analysis.server_side.pandas_analyzer import PandasAnalyzer
+from mentalflow.backup.domain.interfaces.base_backup_service import BaseBackupService
+from mentalflow.backup.domain.models.backup_model import BackupConfig
+from mentalflow.backup.server_side.sqlalchemy_backup_service import SqlAlchemyBackupService
 from mentalflow.exporters.domain.interfaces.base_exporter import BaseExporter
 from mentalflow.exporters.domain.models.exporter_config import ExporterConfig
 from mentalflow.exporters.server_side.csv_exporter import CsvExporter
@@ -35,7 +39,11 @@ from mentalflow.simulation.domain.models.simulation_config import SimulationConf
 from mentalflow.simulation.server_side.ar1_simulator import Ar1Simulator
 from mentalflow.storage.domain.interfaces.base_entry_repository import BaseEntryRepository
 from mentalflow.storage.domain.models.storage_config import StorageConfig
+from mentalflow.storage.server_side.cached_entry_repository import CachedEntryRepository
+from mentalflow.storage.server_side.sqlalchemy_engine import is_remote
 from mentalflow.storage.server_side.sqlalchemy_entry_repository import SqlAlchemyEntryRepository
+
+REMOTE_CACHE_SECONDS = 300.0  # base en ligne : une écriture faite ailleurs est vue au plus tard après 5 minutes
 
 
 @dataclass(frozen=True)
@@ -50,6 +58,7 @@ class AppContext:
     plot_config: PlotConfig
     exporter_config: ExporterConfig
     simulation_config: SimulationConfig
+    backup_config: BackupConfig
     # services, typés par leur interface
     repository: BaseEntryRepository
     analyzer: BaseAnalyzer
@@ -59,6 +68,7 @@ class AppContext:
     exporter: BaseExporter
     simulator: BaseSimulator
     journal: BaseJournalService
+    backup: BaseBackupService  # copies et sauvegardes de la base (ligne de commande, tâche GitHub)
 
     @classmethod
     def build(cls, settings_path: str | Path = DEFAULT_SETTINGS_PATH) -> AppContext:
@@ -71,8 +81,9 @@ class AppContext:
         plot_config = PlotConfig.build(path=path)
         exporter_config = ExporterConfig.build(path=path)
         simulation_config = SimulationConfig.build(path=path)
+        backup_config = BackupConfig.build(path=path)
 
-        repository = SqlAlchemyEntryRepository(storage_config)
+        repository = build_repository(storage_config)
         analyzer = PandasAnalyzer(analysis_config, app_config.timezone)
         prevention = PreventionService(prevention_config, analysis_config)
         plotter = PlotlyPlotter(plot_config)
@@ -86,6 +97,7 @@ class AppContext:
         journal = JournalService(
             app_config, repository, importer_for, analyzer, prevention, plotter, report_builder, exporter, simulator
         )
+        backup = SqlAlchemyBackupService(backup_config, storage_config.database_url)
         return cls(
             settings_path=path,
             app_config=app_config,
@@ -96,6 +108,7 @@ class AppContext:
             plot_config=plot_config,
             exporter_config=exporter_config,
             simulation_config=simulation_config,
+            backup_config=backup_config,
             repository=repository,
             analyzer=analyzer,
             prevention=prevention,
@@ -104,7 +117,19 @@ class AppContext:
             exporter=exporter,
             simulator=simulator,
             journal=journal,
+            backup=backup,
         )
+
+
+def build_repository(storage_config: StorageConfig) -> BaseEntryRepository:
+    """Stockage SQLAlchemy ; avec mémoire des lectures pour une base en ligne (ou si cache_seconds le demande)."""
+    repository: BaseEntryRepository = SqlAlchemyEntryRepository(storage_config)
+    seconds = storage_config.cache_seconds
+    if seconds is None:
+        seconds = REMOTE_CACHE_SECONDS if is_remote(storage_config.database_url) else 0.0
+    if seconds > 0:
+        repository = CachedEntryRepository(storage_config, repository, ttl_seconds=seconds)
+    return repository
 
 
 _CONTEXT: AppContext | None = None

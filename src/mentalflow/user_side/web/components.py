@@ -10,6 +10,7 @@ from html import escape
 import streamlit as st
 
 from mentalflow.journal.domain.interfaces.base_journal_service import BaseJournalService
+from mentalflow.journal.domain.models.journal_model import StorageLocation
 from mentalflow.prevention.domain.models.prevention_model import PreventionInfo
 from mentalflow.shared.domain.models.mood_model import ContextMessage, MessageLevel
 from mentalflow.user_side.web import session
@@ -161,6 +162,41 @@ def helplines(info: PreventionInfo) -> None:
         f"Sur téléphone, touche un numéro pour appeler. "
         f"Numéros vérifiés le {info.last_verified:%d/%m/%Y} ({info.source})."
     )
+
+
+def notes_not_kept_warning(location: StorageLocation) -> None:
+    """Appli hébergée sans base en ligne : les notes iraient sur le disque du serveur, effacé aux redémarrages."""
+    st.warning(
+        "**Tes notes ne seraient pas gardées.** Cette appli en ligne écrit sur le disque du serveur qui l'héberge "
+        f"({location.description}). Sur Streamlit Community Cloud, ce disque est effacé à chaque redémarrage. "
+        "Ajoute `MENTALFLOW_DATABASE_URL` dans les secrets de l'appli (README, « Mettre en ligne »), "
+        "puis redémarre-la (« Reboot app »).",
+        icon=":material/warning:",
+    )
+
+
+def storage_unavailable(error: Exception, info: PreventionInfo) -> None:
+    """La base ne répond pas : expliquer quoi faire, sans trace technique, et garder les numéros d'aide."""
+    st.title("Mental Flow")
+    st.warning("**Mental Flow n'arrive pas à joindre ta base de données.** Tes notes ne sont pas perdues.")
+    st.markdown(
+        """
+- **L'appli n'a pas servi depuis une semaine ?** Supabase a sans doute mis la base en pause. Ouvre
+  [ton tableau de bord Supabase](https://supabase.com/dashboard), choisis le projet, clique sur **Resume project**,
+  attends deux minutes, puis recharge cette page.
+- **Sinon**, c'est sans doute une coupure passagère : réessaie dans une minute.
+- **Tu as changé le mot de passe de la base ?** Mets à jour MENTALFLOW_DATABASE_URL dans les secrets de l'appli.
+"""
+    )
+    st.caption(f"Détail : {error}")
+    if st.button("Réessayer", icon=":material/refresh:", key="mf-retry"):
+        st.rerun()
+    st.divider()
+    st.markdown(
+        "**Besoin d'aide ?** En danger, ou quelqu'un l'est : appelle le **15** ou le **112**. Idées suicidaires, "
+        "pour toi ou pour un proche : le **3114**, 24 h/24, gratuit."
+    )
+    helplines(info)
 
 
 def scale_key(key: str) -> str:

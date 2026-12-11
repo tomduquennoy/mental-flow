@@ -1,7 +1,12 @@
-"""Outils partagés des tests : notes de test, tableur rempli à partir du modèle, contexte isolé."""
+"""Outils partagés des tests : notes de test, tableur rempli à partir du modèle, contexte isolé.
+
+Par défaut chaque test a sa base SQLite jetable. Avec MENTALFLOW_TEST_POSTGRES_URL (GitHub Actions, ou un Postgres
+local), les mêmes tests tournent sur une vraie base Postgres, vidée avant chaque test.
+"""
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Iterator
 from datetime import date, datetime, time
 from pathlib import Path
@@ -16,10 +21,30 @@ from mentalflow.journal.server_side.journal_service import JournalService
 from mentalflow.shared.config.config import PROJECT_ROOT
 from mentalflow.shared.domain.engine.day_clock import occurred_at_from_sheet
 from mentalflow.shared.domain.models.mood_model import Entry
+from mentalflow.storage.server_side.sqlalchemy_engine import make_engine
+from mentalflow.storage.server_side.sqlalchemy_tables import Base
 
 TEMPLATE = PROJECT_ROOT / "templates" / "mental-flow-modele-saisie-v2.xlsx"
 TIMEZONE = "Europe/Paris"
 CUTOFF = 4
+POSTGRES_ENV = "MENTALFLOW_TEST_POSTGRES_URL"
+
+
+def empty_postgres(url: str) -> str:
+    """Vide la base Postgres de test (toutes les tables de Mental Flow) et rend son adresse."""
+    engine = make_engine(url)
+    try:
+        Base.metadata.drop_all(engine)
+    finally:
+        engine.dispose()
+    return url
+
+
+@pytest.fixture
+def database_url(tmp_path: Path) -> str:
+    """Base jetable du test : un fichier SQLite, ou la base Postgres de test vidée."""
+    postgres = os.environ.get(POSTGRES_ENV)
+    return empty_postgres(postgres) if postgres else f"sqlite:///{tmp_path / 'test.db'}"
 
 
 @pytest.fixture
@@ -74,9 +99,9 @@ def write_workbook(tmp_path: Path) -> Callable[..., Path]:
 
 
 @pytest.fixture
-def app_context(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[AppContext]:
-    """Contexte complet branché sur une base SQLite jetable."""
-    monkeypatch.setenv("MENTALFLOW_DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
+def app_context(database_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[AppContext]:
+    """Contexte complet branché sur une base jetable."""
+    monkeypatch.setenv("MENTALFLOW_DATABASE_URL", database_url)
     reset_app_context()
     yield get_app_context()
     reset_app_context()
